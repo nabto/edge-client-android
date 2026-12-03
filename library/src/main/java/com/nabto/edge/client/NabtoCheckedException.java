@@ -4,11 +4,11 @@ package com.nabto.edge.client;
  * Base class for Nabto specific checked exceptions.
  */
 public class NabtoCheckedException extends Exception implements NabtoException {
-    private com.nabto.edge.client.swig.NabtoException origin;
+    private final int errorCode;
 
-    public NabtoCheckedException(com.nabto.edge.client.swig.NabtoException e) {
-        super(e.getMessage(), e);
-        origin = e;
+    public NabtoCheckedException(int errorCode) {
+        super(new ErrorCode(errorCode).getDescription());
+        this.errorCode = errorCode;
     }
 
     /**
@@ -17,6 +17,6 @@ public class NabtoCheckedException extends Exception implements NabtoException {
      * @return The underlying Nabto Edge Client SDK error code.
      */
     public ErrorCode getErrorCode() {
-        return new ErrorCode(origin.status().getErrorCode());
+        return new ErrorCode(errorCode);
     }
 }

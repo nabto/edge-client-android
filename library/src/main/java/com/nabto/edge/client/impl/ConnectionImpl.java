@@ -11,76 +11,87 @@ import com.nabto.edge.client.Stream;
 import com.nabto.edge.client.TcpTunnel;
 import com.nabto.edge.client.NabtoCallback;
 import com.nabto.edge.client.ErrorCode;
-
-import java.util.HashMap;
+import com.nabto.edge.client.jni.NabtoClientNative;
+import com.nabto.edge.client.jni.NativeException;
 
 
 public class ConnectionImpl implements Connection, AutoCloseable {
-    com.nabto.edge.client.swig.Connection connection;
+    // Keeps the client from being cleaned up while the connection is in use.
+    private final NabtoClientImpl client;
+    NativeHandle connection;
     WifiManager.MulticastLock multicastLock;
     WifiManager.WifiLock wifiLock;
 
-    HashMap<ConnectionEventsCallback, ConnectionEventsCallbackDecorator> connectionEventsCallbacks = new HashMap<>();
+    private final ConnectionEventsDispatcher connectionEvents;
 
-    private final CleanerService.Cleanable[] cleanables = new CleanerService.Cleanable[3];
+    private final CleanerService.Cleanable[] cleanables = new CleanerService.Cleanable[4];
 
-    ConnectionImpl(com.nabto.edge.client.swig.Connection connection, WifiManager.MulticastLock multicastLock, WifiManager.WifiLock wifiLock) {
-        this.connection = connection;
+    ConnectionImpl(NabtoClientImpl client, long connection, WifiManager.MulticastLock multicastLock, WifiManager.WifiLock wifiLock) {
+        this.client = client;
+        this.connection = new NativeHandle(connection, NabtoClientNative::connectionFree);
         this.multicastLock = multicastLock;
         this.wifiLock = wifiLock;
         this.multicastLock.acquire();
         this.wifiLock.acquire();
-        this.cleanables[0] = createAndRegisterCleanable(this, connection);
-        this.cleanables[1] = createAndRegisterCleanable(this, multicastLock);
-        this.cleanables[2] = createAndRegisterCleanable(this, wifiLock);
+        this.cleanables[0] = createAndRegisterCleanable(this, this.connection);
+        this.cleanables[2] = createAndRegisterCleanable(this, multicastLock);
+        this.cleanables[3] = createAndRegisterCleanable(this, wifiLock);
+
+        // Listen from the start such that no events are missed before a listener is added.
+        NativeHandle listener;
+        try {
+            listener = new NativeHandle(NabtoClientNative.connectionEventsListenerNew(connection), NabtoClientNative::listenerFree);
+        } catch (NativeException e) {
+            close();
+            throw Util.runtimeException(e);
+        }
+        this.cleanables[1] = createAndRegisterCleanable(this, listener);
+        this.connectionEvents = new ConnectionEventsDispatcher(listener);
+        this.connectionEvents.listen();
     }
 
     public void updateOptions(String json) {
         try {
-            connection.setOptions(json);
-        } catch (com.nabto.edge.client.swig.NabtoException e) {
-            throw new com.nabto.edge.client.NabtoRuntimeException(e);
+            NabtoClientNative.connectionSetString(connection.get(), NabtoClientNative.CONNECTION_SET_OPTIONS, json);
+        } catch (NativeException e) {
+            throw Util.runtimeException(e);
         }
     }
 
     public String getOptions() {
-        try {
-            return connection.getOptions();
-        } catch (com.nabto.edge.client.swig.NabtoException e) {
-            throw new com.nabto.edge.client.NabtoRuntimeException(e);
-        }
+        return getString(NabtoClientNative.CONNECTION_GET_OPTIONS);
     }
 
     public String getDeviceFingerprint() {
-        try {
-            return connection.getDeviceFingerprint();
-        } catch (com.nabto.edge.client.swig.NabtoException e) {
-            throw new com.nabto.edge.client.NabtoRuntimeException(e);
-        }
-
+        return getString(NabtoClientNative.CONNECTION_GET_DEVICE_FINGERPRINT);
     }
 
     public String getClientFingerprint() {
+        return getString(NabtoClientNative.CONNECTION_GET_CLIENT_FINGERPRINT);
+    }
+
+    private String getString(int which) {
         try {
-            return connection.getClientFingerprint();
-        } catch (com.nabto.edge.client.swig.NabtoException e) {
-            throw new com.nabto.edge.client.NabtoRuntimeException(e);
+            return NabtoClientNative.connectionGetString(connection.get(), which);
+        } catch (NativeException e) {
+            throw Util.runtimeException(e);
         }
     }
 
     public Type getType() {
+        int type;
         try {
-            com.nabto.edge.client.swig.Connection.Type type = connection.getType();
-            if (type == com.nabto.edge.client.swig.Connection.Type.RELAY) {
-                return Type.RELAY;
-            }
-            if (type == com.nabto.edge.client.swig.Connection.Type.DIRECT) {
-                return Type.DIRECT;
-            }
-            throw new com.nabto.edge.client.NabtoRuntimeException(new com.nabto.edge.client.swig.NabtoException(com.nabto.edge.client.swig.Status.getUNKNOWN()));
-        } catch (com.nabto.edge.client.swig.NabtoException e) {
-            throw new com.nabto.edge.client.NabtoRuntimeException(e);
+            type = NabtoClientNative.connectionGetType(connection.get());
+        } catch (NativeException e) {
+            throw Util.runtimeException(e);
         }
+        if (type == NabtoClientNative.CONNECTION_TYPE_RELAY) {
+            return Type.RELAY;
+        }
+        if (type == NabtoClientNative.CONNECTION_TYPE_DIRECT) {
+            return Type.DIRECT;
+        }
+        throw new com.nabto.edge.client.NabtoRuntimeException(ErrorCodes.UNKNOWN);
     }
 
     /**
@@ -88,9 +99,9 @@ public class ConnectionImpl implements Connection, AutoCloseable {
      */
     public void enableDirectCandidates() {
         try {
-            connection.enableDirectCandidates();
-        } catch (com.nabto.edge.client.swig.NabtoException e) {
-            throw new com.nabto.edge.client.NabtoRuntimeException(e);
+            NabtoClientNative.connectionEnableDirectCandidates(connection.get());
+        } catch (NativeException e) {
+            throw Util.runtimeException(e);
         }
     }
 
@@ -99,9 +110,9 @@ public class ConnectionImpl implements Connection, AutoCloseable {
      */
     public void addDirectCandidate(String host, int port) {
         try {
-            connection.addDirectCandidate(host, port);
-        } catch (com.nabto.edge.client.swig.NabtoException e) {
-            throw new com.nabto.edge.client.NabtoRuntimeException(e);
+            NabtoClientNative.connectionAddDirectCandidate(connection.get(), host, port);
+        } catch (NativeException e) {
+            throw Util.runtimeException(e);
         }
     }
 
@@ -110,9 +121,9 @@ public class ConnectionImpl implements Connection, AutoCloseable {
      */
     public void endOfDirectCandidates() {
         try {
-            connection.endOfDirectCandidates();
-        } catch (com.nabto.edge.client.swig.NabtoException e) {
-            throw new com.nabto.edge.client.NabtoRuntimeException(e);
+            NabtoClientNative.connectionEndOfDirectCandidates(connection.get());
+        } catch (NativeException e) {
+            throw Util.runtimeException(e);
         }
     }
 
@@ -123,20 +134,26 @@ public class ConnectionImpl implements Connection, AutoCloseable {
     @Override
     public void connectionClose() {
         try {
-            connection.close().waitForResult();
-        } catch (com.nabto.edge.client.swig.NabtoException e) {
-            throw new com.nabto.edge.client.NabtoRuntimeException(e);
+            NabtoClientNative.connectionClose(connection.get(), null);
+        } catch (NativeException e) {
+            throw Util.runtimeException(e);
         }
     }
 
     public void connectionCloseCallback(NabtoCallback callback) {
-        connection.close().callback(Util.makeFutureCallback(callback));
+        try {
+            NabtoClientNative.connectionClose(connection.get(), Util.makeCallback(callback));
+        } catch (NativeException e) {
+            throw Util.runtimeException(e);
+        }
     }
 
     @Override
     public void close() {
         for (CleanerService.Cleanable cleanable : cleanables) {
-            cleanable.clean();
+            if (cleanable != null) {
+                cleanable.clean();
+            }
         }
     }
 
@@ -145,79 +162,104 @@ public class ConnectionImpl implements Connection, AutoCloseable {
      */
     public void connect() {
         try {
-            connection.connect().waitForResult();
-        } catch (com.nabto.edge.client.swig.NabtoException e) {
-            if (e.status().getErrorCode() == ErrorCodes.NO_CHANNELS) {
-                int localEc = connection.getLocalChannelErrorCode();
-                int remoteEc = connection.getRemoteChannelErrorCode();
-                int directCandidatesEc = connection.getDirectCandidatesChannelErrorCode();
+            NabtoClientNative.connectionConnect(connection.get(), null);
+        } catch (NativeException e) {
+            if (e.getErrorCode() == ErrorCodes.NO_CHANNELS) {
+                int localEc = getChannelErrorCode(NabtoClientNative.CONNECTION_CHANNEL_LOCAL);
+                int remoteEc = getChannelErrorCode(NabtoClientNative.CONNECTION_CHANNEL_REMOTE);
+                int directCandidatesEc = getChannelErrorCode(NabtoClientNative.CONNECTION_CHANNEL_DIRECT_CANDIDATES);
 
                 throw new NabtoNoChannelsException(localEc, remoteEc, directCandidatesEc);
 
             } else {
-                throw new com.nabto.edge.client.NabtoRuntimeException(e);
+                throw Util.runtimeException(e);
             }
         }
     }
 
     public void connectCallback(NabtoCallback callback) {
-        connection.connect().callback(Util.makeFutureCallback(callback));
+        try {
+            NabtoClientNative.connectionConnect(connection.get(), Util.makeCallback(callback));
+        } catch (NativeException e) {
+            throw Util.runtimeException(e);
+        }
+    }
+
+    private int getChannelErrorCode(int which) {
+        try {
+            return NabtoClientNative.connectionGetChannelErrorCode(connection.get(), which);
+        } catch (NativeException e) {
+            throw Util.runtimeException(e);
+        }
     }
 
     public ErrorCode getLocalChannelErrorCode() {
-        return new ErrorCode(connection.getLocalChannelErrorCode());
+        return new ErrorCode(getChannelErrorCode(NabtoClientNative.CONNECTION_CHANNEL_LOCAL));
     }
 
     public ErrorCode getRemoteChannelErrorCode() {
-        return new ErrorCode(connection.getRemoteChannelErrorCode());
+        return new ErrorCode(getChannelErrorCode(NabtoClientNative.CONNECTION_CHANNEL_REMOTE));
     }
 
     public ErrorCode getDirectCandidatesChannelErrorCode() {
-        return new ErrorCode(connection.getDirectCandidatesChannelErrorCode());
+        return new ErrorCode(getChannelErrorCode(NabtoClientNative.CONNECTION_CHANNEL_DIRECT_CANDIDATES));
     }
 
     public void passwordAuthenticate(String username, String password) {
         try {
-            connection.passwordAuthenticate(username, password).waitForResult();
-        } catch (com.nabto.edge.client.swig.NabtoException e) {
-            throw new com.nabto.edge.client.NabtoRuntimeException(e);
+            NabtoClientNative.connectionPasswordAuthenticate(connection.get(), username, password, null);
+        } catch (NativeException e) {
+            throw Util.runtimeException(e);
         }
     }
 
     public void passwordAuthenticateCallback(String username, String password, NabtoCallback callback) {
-        connection.passwordAuthenticate(username, password).callback(Util.makeFutureCallback(callback));
+        try {
+            NabtoClientNative.connectionPasswordAuthenticate(connection.get(), username, password, Util.makeCallback(callback));
+        } catch (NativeException e) {
+            throw Util.runtimeException(e);
+        }
     }
 
     public Coap createCoap(String method, String path) {
-        return new CoapImpl(connection.createCoap(method, path));
+        try {
+            return new CoapImpl(this, NabtoClientNative.coapNew(connection.get(), method, path));
+        } catch (NativeException e) {
+            throw Util.runtimeException(e);
+        }
     }
 
     public Stream createStream() {
-        return new StreamImpl(connection.createStream());
+        try {
+            return new StreamImpl(this, NabtoClientNative.streamNew(connection.get()));
+        } catch (NativeException e) {
+            throw Util.runtimeException(e);
+        }
     }
 
     public TcpTunnel createTcpTunnel() {
-        return new TcpTunnelImpl(connection.createTcpTunnel());
+        try {
+            return new TcpTunnelImpl(this, NabtoClientNative.tunnelNew(connection.get()));
+        } catch (NativeException e) {
+            throw Util.runtimeException(e);
+        }
     }
 
     @Override
     public void addConnectionEventsListener(ConnectionEventsCallback connectionEventsCallback)
     {
-        ConnectionEventsCallbackDecorator decorator = new ConnectionEventsCallbackDecorator(connectionEventsCallback);
-        connectionEventsCallbacks.put(connectionEventsCallback, decorator);
-        this.connection.addEventsListener(decorator);
+        connectionEvents.add(connectionEventsCallback);
     }
 
     @Override
     public void removeConnectionEventsListener(ConnectionEventsCallback connectionEventsCallback)
     {
-        ConnectionEventsCallbackDecorator decorator = connectionEventsCallbacks.remove(connectionEventsCallback);
-        this.connection.removeEventsListener(decorator);
+        connectionEvents.remove(connectionEventsCallback);
     }
 
     /// static helper to ensure no "this" is captured accidentally
-    private static CleanerService.Cleanable createAndRegisterCleanable(Object o, com.nabto.edge.client.swig.Connection nativeHandle) {
-        return CleanerService.instance().register(o, () -> nativeHandle.delete());
+    private static CleanerService.Cleanable createAndRegisterCleanable(Object o, NativeHandle nativeHandle) {
+        return CleanerService.instance().register(o, nativeHandle::free);
     }
 
     /// static helper to ensure no "this" is captured accidentally

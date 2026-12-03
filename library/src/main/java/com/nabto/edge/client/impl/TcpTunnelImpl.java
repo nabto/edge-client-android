@@ -1,32 +1,37 @@
 package com.nabto.edge.client.impl;
 
 import com.nabto.edge.client.NabtoCallback;
+import com.nabto.edge.client.jni.NabtoClientNative;
+import com.nabto.edge.client.jni.NativeException;
 
 public class TcpTunnelImpl implements com.nabto.edge.client.TcpTunnel {
 
-    com.nabto.edge.client.swig.TcpTunnel tcpTunnel;
+    // Keeps the connection from being cleaned up while the tunnel is in use.
+    private final ConnectionImpl connection;
+    NativeHandle tcpTunnel;
     private final CleanerService.Cleanable cleanable;
 
-    TcpTunnelImpl(com.nabto.edge.client.swig.TcpTunnel tcpTunnel) {
-        this.tcpTunnel = tcpTunnel;
-        this.cleanable = createAndRegisterCleanable(this, tcpTunnel);
+    TcpTunnelImpl(ConnectionImpl connection, long tcpTunnel) {
+        this.connection = connection;
+        this.tcpTunnel = new NativeHandle(tcpTunnel, NabtoClientNative::tunnelFree);
+        this.cleanable = createAndRegisterCleanable(this, this.tcpTunnel);
     }
 
     public void open(String service, int localPort)
     {
         try {
-            tcpTunnel.open(service, localPort).waitForResult();
-        } catch (com.nabto.edge.client.swig.NabtoException e) {
-            throw new com.nabto.edge.client.NabtoRuntimeException(e);
+            NabtoClientNative.tunnelOpen(tcpTunnel.get(), service, localPort, null);
+        } catch (NativeException e) {
+            throw Util.runtimeException(e);
         }
     }
 
     public void openCallback(String service, int localPort, NabtoCallback callback)
     {
         try {
-            tcpTunnel.open(service, localPort).callback(Util.makeFutureCallback(callback));
-        } catch (com.nabto.edge.client.swig.NabtoException e) {
-            throw new com.nabto.edge.client.NabtoRuntimeException(e);
+            NabtoClientNative.tunnelOpen(tcpTunnel.get(), service, localPort, Util.makeCallback(callback));
+        } catch (NativeException e) {
+            throw Util.runtimeException(e);
         }
     }
 
@@ -37,31 +42,31 @@ public class TcpTunnelImpl implements com.nabto.edge.client.TcpTunnel {
 
     public void tunnelClose() {
         try {
-            tcpTunnel.close().waitForResult();
-        } catch (com.nabto.edge.client.swig.NabtoException e) {
-            throw new com.nabto.edge.client.NabtoRuntimeException(e);
+            NabtoClientNative.tunnelClose(tcpTunnel.get(), null);
+        } catch (NativeException e) {
+            throw Util.runtimeException(e);
         }
     }
 
     public void tunnelCloseCallback(NabtoCallback callback) {
         try {
-            tcpTunnel.close().callback(Util.makeFutureCallback(callback));
-        } catch (com.nabto.edge.client.swig.NabtoException e) {
-            throw new com.nabto.edge.client.NabtoRuntimeException(e);
+            NabtoClientNative.tunnelClose(tcpTunnel.get(), Util.makeCallback(callback));
+        } catch (NativeException e) {
+            throw Util.runtimeException(e);
         }
     }
 
     public int getLocalPort() {
         try {
-            return tcpTunnel.getLocalPort();
-        } catch (com.nabto.edge.client.swig.NabtoException e) {
-            throw new com.nabto.edge.client.NabtoRuntimeException(e);
+            return NabtoClientNative.tunnelGetLocalPort(tcpTunnel.get());
+        } catch (NativeException e) {
+            throw Util.runtimeException(e);
         }
     }
 
     /// static helper to ensure no "this" is captured accidentally
-    private static CleanerService.Cleanable createAndRegisterCleanable(Object o, com.nabto.edge.client.swig.TcpTunnel nativeHandle) {
-        return CleanerService.instance().register(o, () -> nativeHandle.delete());
+    private static CleanerService.Cleanable createAndRegisterCleanable(Object o, NativeHandle nativeHandle) {
+        return CleanerService.instance().register(o, nativeHandle::free);
     }
 
 }

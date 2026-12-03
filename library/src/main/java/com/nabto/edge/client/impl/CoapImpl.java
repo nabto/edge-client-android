@@ -2,63 +2,72 @@ package com.nabto.edge.client.impl;
 
 import com.nabto.edge.client.NabtoCallback;
 import com.nabto.edge.client.Coap;
+import com.nabto.edge.client.jni.NabtoClientNative;
+import com.nabto.edge.client.jni.NativeException;
 
 public class CoapImpl implements Coap, AutoCloseable {
-    private com.nabto.edge.client.swig.Coap coap;
+    // Keeps the connection from being cleaned up while the request is in use.
+    private final ConnectionImpl connection;
+    private final NativeHandle coap;
     private final CleanerService.Cleanable cleanable;
 
-    CoapImpl(com.nabto.edge.client.swig.Coap coap) {
-        this.coap = coap;
-        this.cleanable = createAndRegisterCleanable(this, coap);
+    CoapImpl(ConnectionImpl connection, long coap) {
+        this.connection = connection;
+        this.coap = new NativeHandle(coap, NabtoClientNative::coapFree);
+        this.cleanable = createAndRegisterCleanable(this, this.coap);
     }
 
     public void setRequestPayload(int contentFormat, byte[] payload)
     {
         try {
-            coap.setRequestPayload(contentFormat, payload);
-        } catch (com.nabto.edge.client.swig.NabtoException e) {
-            throw new com.nabto.edge.client.NabtoRuntimeException(e);
+            NabtoClientNative.coapSetRequestPayload(coap.get(), contentFormat, payload);
+        } catch (NativeException e) {
+            throw Util.runtimeException(e);
         }
     }
 
     public void execute()
     {
         try {
-            coap.execute().waitForResult();
-        } catch (com.nabto.edge.client.swig.NabtoException e) {
-            throw new com.nabto.edge.client.NabtoRuntimeException(e);
+            NabtoClientNative.coapExecute(coap.get(), null);
+        } catch (NativeException e) {
+            throw Util.runtimeException(e);
         }
     }
 
     public void executeCallback(NabtoCallback callback)
     {
-        coap.execute().callback(Util.makeFutureCallback(callback));
+        try {
+            NabtoClientNative.coapExecute(coap.get(), Util.makeCallback(callback));
+        } catch (NativeException e) {
+            throw Util.runtimeException(e);
+        }
     }
 
     public int getResponseStatusCode()
     {
         try {
-            return coap.getResponseStatusCode();
-        } catch (com.nabto.edge.client.swig.NabtoException e) {
-            throw new com.nabto.edge.client.NabtoRuntimeException(e);
+            return NabtoClientNative.coapGetResponseStatusCode(coap.get());
+        } catch (NativeException e) {
+            throw Util.runtimeException(e);
         }
 
     }
     public int getResponseContentFormat()
     {
         try {
-            return coap.getResponseContentFormat();
-        } catch (com.nabto.edge.client.swig.NabtoException e) {
-            throw new com.nabto.edge.client.NabtoRuntimeException(e);
+            return NabtoClientNative.coapGetResponseContentFormat(coap.get());
+        } catch (NativeException e) {
+            throw Util.runtimeException(e);
         }
 
     }
     public byte[] getResponsePayload()
     {
         try {
-            return coap.getResponsePayload();
-        } catch (com.nabto.edge.client.swig.NabtoException e) {
-            throw new com.nabto.edge.client.NabtoRuntimeException(e);
+            return NabtoClientNative.coapGetResponsePayload(coap.get());
+        } catch (NativeException e) {
+            throw Util.runtimeException(e);
         }
 
     }
@@ -69,7 +78,7 @@ public class CoapImpl implements Coap, AutoCloseable {
     }
 
     /// static helper to ensure no "this" is captured accidentally
-    private static CleanerService.Cleanable createAndRegisterCleanable(Object o, com.nabto.edge.client.swig.Coap nativeHandle) {
-        return CleanerService.instance().register(o, () -> nativeHandle.delete());
+    private static CleanerService.Cleanable createAndRegisterCleanable(Object o, NativeHandle nativeHandle) {
+        return CleanerService.instance().register(o, nativeHandle::free);
     }
 }

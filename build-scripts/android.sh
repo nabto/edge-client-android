@@ -8,6 +8,7 @@ SRC_DIR=${DIR}/..
 
 ANDROID_LIBRARY_JNILIBS_DIR=${SRC_DIR}/library/src/main/jniLibs
 ANDROID_LIBRARY_JAVA_FOLDER=${SRC_DIR}/library/src/main/java/com/nabto/edge/client
+ANDROID_LIBRARY_CONSUMER_RULES=${SRC_DIR}/library/jni-consumer-rules.pro
 
 
 function build_android_libraries {
@@ -79,14 +80,17 @@ function remove_existing_java_and_jni_files {
     # that a native library build succeded.
     ABIS="arm64-v8a armeabi-v7a x86 x86_64"
     for A in ${ABIS}; do
-        rm -f ${ANDROID_LIBRARY_JNILIBS_DIR}/${ANDROID_ABI}/libnabto_client_jni.so
+        rm -f ${ANDROID_LIBRARY_JNILIBS_DIR}/${A}/libnabto_client_jni.so
+        rm -f ${ANDROID_LIBRARY_JNILIBS_DIR}/${A}/libnabto_client_jni_c.so
     done;
 
     rm -rf ${ANDROID_LIBRARY_JAVA_FOLDER}/swig
+    rm -rf ${ANDROID_LIBRARY_JAVA_FOLDER}/jni
+    rm -f ${ANDROID_LIBRARY_CONSUMER_RULES}
 }
 
 function copy_native_libs_to_android_library {
-    # Copy libnabto_client_jni.so files to library/src/main/jniLibs/<ANDROID_ABI>/libnabto_client_jni.so
+    # Copy libnabto_client_jni_c.so files to library/src/main/jniLibs/<ANDROID_ABI>/libnabto_client_jni_c.so
 
     JNILIBS_DIR=${SRC_DIR}/library/src/main/jniLibs
 
@@ -97,8 +101,7 @@ function copy_native_libs_to_android_library {
         ABI_ARTIFACTS=${SRC_DIR}/nabto-client-sdk/artifacts/android-${ANDROID_ABI}
         OUTPUT_DIR=${JNILIBS_DIR}/${ANDROID_ABI}
 
-        JNI_LIB_FILE=${ABI_ARTIFACTS}/lib/libnabto_client_jni.so
-        #JNI_LIB_OUTPUT_FILE=${OUTPUT_DIR}/libnabto_client_jni.so
+        JNI_LIB_FILE=${ABI_ARTIFACTS}/lib/libnabto_client_jni_c.so
         if [ -f ${JNI_LIB_FILE} ]; then
             mkdir -p ${OUTPUT_DIR}
             echo "Copying ${JNI_LIB_FILE} to ${OUTPUT_DIR}"
@@ -108,17 +111,19 @@ function copy_native_libs_to_android_library {
         fi
     done;
 
-    # Copy the generated java files from one of the android architecture builds
+    # Copy the java binding and its consumer proguard rules from one of the android architecture builds
 
     JAVA_FOLDER=${SRC_DIR}/library/src/main/java/com/nabto/edge/client
     mkdir -p ${JAVA_FOLDER}
 
-    JNI_JAVA_WRAPPER_SOURCE_DIR=${SRC_DIR}/nabto-client-sdk/artifacts/android-arm64-v8a/java/com/nabto/edge/client/swig
-    if [ -d ${JNI_JAVA_WRAPPER_SOURCE_DIR} ]; then
-        echo "Copying JNI Java wrapper source from ${JNI_JAVA_WRAPPER_SOURCE_DIR} to ${JAVA_FOLDER}"
-        cp -r ${JNI_JAVA_WRAPPER_SOURCE_DIR} ${JAVA_FOLDER}
+    JNI_JAVA_ARTIFACTS=${SRC_DIR}/nabto-client-sdk/artifacts/android-arm64-v8a/java
+    JNI_JAVA_SOURCE_DIR=${JNI_JAVA_ARTIFACTS}/com/nabto/edge/client/jni
+    if [ -d ${JNI_JAVA_SOURCE_DIR} ]; then
+        echo "Copying JNI Java binding source from ${JNI_JAVA_SOURCE_DIR} to ${JAVA_FOLDER}"
+        cp -r ${JNI_JAVA_SOURCE_DIR} ${JAVA_FOLDER}
+        cp ${JNI_JAVA_ARTIFACTS}/consumer-rules.pro ${ANDROID_LIBRARY_CONSUMER_RULES}
     else
-        echo "Cannot find JNI Java wrapper source"
+        echo "Cannot find JNI Java binding source"
     fi
 }
 

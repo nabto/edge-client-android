@@ -10,11 +10,10 @@ private suspend fun <T> nabtoCoroutineWrapper(
         if (error == ErrorCodes.OK) {
             continuation.resumeWith(Result.success(opt))
         } else {
-            val exception = com.nabto.edge.client.swig.NabtoException(error)
             val cause = when (error) {
-                ErrorCodes.END_OF_FILE -> NabtoEOFException(exception)
-                ErrorCodes.NO_CHANNELS -> NabtoRuntimeException(exception)
-                else -> NabtoRuntimeException(exception)
+                ErrorCodes.END_OF_FILE -> NabtoEOFException(error)
+                ErrorCodes.NO_CHANNELS -> NabtoRuntimeException(error)
+                else -> NabtoRuntimeException(error)
             }
             continuation.resumeWith(Result.failure(cause))
         }
@@ -59,7 +58,7 @@ suspend fun Connection.awaitConnect() {
                             this@awaitConnect.directCandidatesChannelErrorCode.errorCode
                         )
                     }
-                    else -> NabtoRuntimeException(com.nabto.edge.client.swig.NabtoException(error))
+                    else -> NabtoRuntimeException(error)
                 }
                 continuation.resumeWith(Result.failure(cause))
             }

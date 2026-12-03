@@ -3,6 +3,8 @@ package com.nabto.edge.client.impl;
 import android.util.Log;
 
 import com.nabto.edge.client.MdnsResult;
+import com.nabto.edge.client.jni.NabtoClientNative;
+import com.nabto.edge.client.jni.NativeMdnsResult;
 
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -17,14 +19,13 @@ public class MdnsResultImpl implements MdnsResult {
     private final java.util.Map<String, String> txtItems;
     private final Action action;
 
-    public MdnsResultImpl(com.nabto.edge.client.swig.MdnsResult result)
+    public MdnsResultImpl(NativeMdnsResult result)
     {
-        deviceId = result.getDeviceId();
-        productId = result.getProductId();
-        serviceInstanceName = result.getServiceInstanceName();
+        deviceId = result.deviceId;
+        productId = result.productId;
+        serviceInstanceName = result.serviceInstanceName;
         txtItems = copyTxtItems(result);
         action = copyAction(result);
-        result.delete();
     }
 
     @Override
@@ -52,8 +53,8 @@ public class MdnsResultImpl implements MdnsResult {
         return action;
     }
 
-    private java.util.Map<String, String> copyTxtItems(com.nabto.edge.client.swig.MdnsResult result) {
-        String jsonFromDevice = result.getTxtItems();
+    private java.util.Map<String, String> copyTxtItems(NativeMdnsResult result) {
+        String jsonFromDevice = result.txtItems;
         HashMap<String, String> items = new HashMap<>();
         try {
             JSONObject json = new JSONObject(jsonFromDevice);
@@ -73,13 +74,13 @@ public class MdnsResultImpl implements MdnsResult {
         return items;
     }
 
-    private Action copyAction(com.nabto.edge.client.swig.MdnsResult result) {
-        com.nabto.edge.client.swig.MdnsResult.Action action = result.getAction();
-        if (action == com.nabto.edge.client.swig.MdnsResult.Action.ADD) {
+    private Action copyAction(NativeMdnsResult result) {
+        int action = result.action;
+        if (action == NabtoClientNative.MDNS_ACTION_ADD) {
             return Action.ADD;
-        } else if (action == com.nabto.edge.client.swig.MdnsResult.Action.UPDATE) {
+        } else if (action == NabtoClientNative.MDNS_ACTION_UPDATE) {
             return Action.UPDATE;
-        } else if (action == com.nabto.edge.client.swig.MdnsResult.Action.REMOVE) {
+        } else if (action == NabtoClientNative.MDNS_ACTION_REMOVE) {
             return Action.REMOVE;
         }
         //  never here

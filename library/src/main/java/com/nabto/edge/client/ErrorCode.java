@@ -1,15 +1,15 @@
 package com.nabto.edge.client;
 
-import com.nabto.edge.client.swig.Status;
+import com.nabto.edge.client.jni.NabtoClientNative;
 
 /**
  * This class wraps Nabto Edge SDK error codes.
  */
 public class ErrorCode {
-    private Status status;
+    private final int errorCode;
 
     public ErrorCode(int errorCode) {
-        status = new Status(errorCode);
+        this.errorCode = errorCode;
     }
 
     /**
@@ -18,7 +18,7 @@ public class ErrorCode {
      * @return String describing the error
      */
     public String getDescription() {
-        return status.getDescription();
+        return NabtoClientNative.errorGetMessage(errorCode);
     }
 
     /**
@@ -27,7 +27,7 @@ public class ErrorCode {
      * @return The error name
      */
     public String getName() {
-        return status.getName();
+        return NabtoClientNative.errorGetString(errorCode);
     }
 
     /**
@@ -38,6 +38,6 @@ public class ErrorCode {
      * @return The error code
      */
     public int getErrorCode() {
-        return status.getErrorCode();
+        return errorCode;
     }
 }

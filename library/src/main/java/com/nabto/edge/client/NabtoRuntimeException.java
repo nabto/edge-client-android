@@ -6,11 +6,11 @@ import com.nabto.edge.client.NabtoException;
  * Base class for Nabto specific runtime exceptions.
  */
 public class NabtoRuntimeException extends RuntimeException implements NabtoException {
-    private com.nabto.edge.client.swig.NabtoException origin;
+    private final int errorCode;
 
-    public NabtoRuntimeException(com.nabto.edge.client.swig.NabtoException e) {
-        super(e.getMessage(), e);
-        origin = e;
+    public NabtoRuntimeException(int errorCode) {
+        super(new ErrorCode(errorCode).getDescription());
+        this.errorCode = errorCode;
     }
 
     /**
@@ -19,6 +19,6 @@ public class NabtoRuntimeException extends RuntimeException implements NabtoExce
      * @return The underlying Nabto Edge Client SDK error code.
      */
     public ErrorCode getErrorCode() {
-        return new ErrorCode(origin.status().getErrorCode());
+        return new ErrorCode(errorCode);
     }
 }
