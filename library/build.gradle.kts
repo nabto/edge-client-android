@@ -21,6 +21,8 @@ android {
     defaultConfig {
         minSdk = NabtoConfig.minSdk
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // The native library calls the com.nabto.edge.client.jni classes by name, copied from the SDK by build-scripts/android.sh
+        consumerProguardFiles("jni-consumer-rules.pro")
     }
 
     buildTypes {

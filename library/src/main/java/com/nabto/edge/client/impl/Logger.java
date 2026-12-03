@@ -2,19 +2,22 @@ package com.nabto.edge.client.impl;
 
 import android.util.Log;
 
-class Logger extends com.nabto.edge.client.swig.Logger {
-    public void log(com.nabto.edge.client.swig.LogMessage message) {
-        String msg = message.getMessage();
-        if (message.getSeverity() == "trace") {
-            Log.v("nabto", msg);
-        } else if (message.getSeverity() == "error") {
-            Log.e("nabto", msg);
-        } else if (message.getSeverity() == "info") {
-            Log.i("nabto", message.getMessage());
-        } else if (message.getSeverity() == "warn") {
-            Log.w("nabto", message.getMessage());
+import com.nabto.edge.client.jni.NabtoClientNative;
+import com.nabto.edge.client.jni.NativeLogger;
+
+class Logger implements NativeLogger {
+    @Override
+    public void log(int severity, String severityString, String module, String file, int line, String message) {
+        if (severity == NabtoClientNative.LOG_SEVERITY_ERROR) {
+            Log.e("nabto", message);
+        } else if (severity == NabtoClientNative.LOG_SEVERITY_WARN) {
+            Log.w("nabto", message);
+        } else if (severity == NabtoClientNative.LOG_SEVERITY_INFO) {
+            Log.i("nabto", message);
+        } else if (severity == NabtoClientNative.LOG_SEVERITY_DEBUG) {
+            Log.d("nabto", message);
         } else {
-            Log.v("nabto", message.getMessage());
+            Log.v("nabto", message);
         }
     }
 }

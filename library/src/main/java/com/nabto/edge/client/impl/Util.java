@@ -5,11 +5,10 @@ import android.util.Log;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.util.Optional;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import com.nabto.edge.client.NabtoCallback;
-import com.nabto.edge.client.swig.FutureBuffer;
-import com.nabto.edge.client.swig.FutureCallback;
+import com.nabto.edge.client.NabtoRuntimeException;
+import com.nabto.edge.client.jni.NativeCallback;
+import com.nabto.edge.client.jni.NativeException;
 
 public class Util {
 
@@ -20,44 +19,30 @@ public class Util {
         Log.e("nabto", "Callback into application from SDK threw an exception (will not be propagated to Nabto Client SDK as this will cause crash):  " + sw);
     }
 
-    public static FutureCallback makeFutureCallback(NabtoCallback<Void> callback) {
-        // Most of the future callbacks used just pass through to a NabtoCallback like this
-        FutureCallback cb = new FutureCallback() {
-            public void run(com.nabto.edge.client.swig.Status status) {
-                Optional<Void> opt = Optional.empty();
-                try {
-                    callback.run(status.getErrorCode(), opt);
-                } catch (Throwable t) {
-                    logUnhandledCallbackException(t);
-                } finally {
-                    callbackReferences.remove(this);
-                }
-            }
-        };
-        callbackReferences.add(cb);
-        return cb;
+    static NabtoRuntimeException runtimeException(NativeException e) {
+        NabtoRuntimeException r = new NabtoRuntimeException(e.getErrorCode());
+        r.initCause(e);
+        return r;
     }
 
-    public static FutureCallback makeFutureCallbackBuffer(NabtoCallback<byte[]> callback, FutureBuffer buffer) {
-        // Most of the future callbacks used just pass through to a NabtoCallback like this
-        FutureCallback cb = new FutureCallback() {
-            public void run(com.nabto.edge.client.swig.Status status) {
-                try {
-                    Optional<byte[]> data = Optional.empty();
-                    try {
-                        data = Optional.of(buffer.getResult());
-                    } catch (Throwable T) {
-                    }
-                    callback.run(status.getErrorCode(), data);
-                } catch (Throwable t) {
-                    logUnhandledCallbackException(t);
-                } finally {
-                    callbackReferences.remove(this);
-                }
+    public static NativeCallback makeCallback(NabtoCallback<Void> callback) {
+        // Most of the native callbacks used just pass through to a NabtoCallback like this
+        return (errorCode, result) -> {
+            try {
+                callback.run(errorCode, Optional.empty());
+            } catch (Throwable t) {
+                logUnhandledCallbackException(t);
             }
         };
-        callbackReferences.add(cb);
-        return cb;
     }
-    private static final Set<FutureCallback> callbackReferences = ConcurrentHashMap.newKeySet();
+
+    public static NativeCallback makeCallbackBuffer(NabtoCallback<byte[]> callback) {
+        return (errorCode, result) -> {
+            try {
+                callback.run(errorCode, Optional.ofNullable((byte[]) result));
+            } catch (Throwable t) {
+                logUnhandledCallbackException(t);
+            }
+        };
+    }
 }

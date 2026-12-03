@@ -1,47 +1,35 @@
 package com.nabto.edge.client.impl;
 
 import com.nabto.edge.client.MdnsResultListener;
+import com.nabto.edge.client.jni.NabtoClientNative;
+import com.nabto.edge.client.jni.NativeException;
 
 @Deprecated
-public class MdnsResultScanner extends com.nabto.edge.client.swig.FutureCallback implements AutoCloseable {
+public class MdnsResultScanner implements AutoCloseable {
 
-    private com.nabto.edge.client.swig.Context context;
-    private com.nabto.edge.client.swig.MdnsResolver resolver;
-    private com.nabto.edge.client.swig.FutureMdnsResult resultFuture;
-    private com.nabto.edge.client.MdnsResultListener listener;
+    // Keeps the client from being cleaned up while the scanner is in use.
+    private final NabtoClientImpl clientImpl;
+    private final NativeHandle listener;
     private final CleanerService.Cleanable cleanable;
 
-    MdnsResultScanner(com.nabto.edge.client.swig.Context context, MdnsResultListener listener, String subtype)
+    MdnsResultScanner(NabtoClientImpl clientImpl, NativeHandle client, MdnsResultListener listener, String subtype)
     {
-        this.context = context;
-        this.listener = listener;
-        resolver = context.createMdnsResolver(subtype);
-        this.cleanable = createAndRegisterCleanable(this, resolver);
-        startWait();
-    }
-
-    public void startWait() {
-        resultFuture = resolver.getResult();
-        resultFuture.callback(this);
-    }
-
-    public void run(com.nabto.edge.client.swig.Status status) {
-        if (status.ok()) {
-            com.nabto.edge.client.swig.MdnsResult result;
-            try {
-                result = resultFuture.getResult();
-            } catch (com.nabto.edge.client.swig.NabtoException e) {
-                // this should not happen as we check the status,
-                return;
-            }
-            listener.onChange(new MdnsResultImpl(result));
-            startWait();
+        this.clientImpl = clientImpl;
+        try {
+            this.listener = new NativeHandle(NabtoClientNative.mdnsListenerNew(client.get(), subtype), NabtoClientNative::listenerFree);
+        } catch (NativeException e) {
+            throw Util.runtimeException(e);
         }
-        // else it is probably an error and we will not get any more results.
+        this.cleanable = createAndRegisterCleanable(this, this.listener);
+        new MdnsListenerLoop(this.listener, listener::onChange).listen();
     }
 
     public void stop() {
-        resolver.stop();
+        try {
+            NabtoClientNative.listenerStop(listener.get());
+        } catch (NativeException e) {
+            throw Util.runtimeException(e);
+        }
     }
 
     @Override
@@ -50,8 +38,8 @@ public class MdnsResultScanner extends com.nabto.edge.client.swig.FutureCallback
         this.cleanable.clean();
     }
 
-    private static CleanerService.Cleanable createAndRegisterCleanable(Object o, com.nabto.edge.client.swig.MdnsResolver nativeHandle) {
-        return CleanerService.instance().register(o, () -> nativeHandle.delete());
+    private static CleanerService.Cleanable createAndRegisterCleanable(Object o, NativeHandle nativeHandle) {
+        return CleanerService.instance().register(o, nativeHandle::free);
     }
 
 }

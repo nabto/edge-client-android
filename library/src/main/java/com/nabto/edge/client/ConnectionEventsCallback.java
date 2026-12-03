@@ -1,5 +1,7 @@
 package com.nabto.edge.client;
 
+import com.nabto.edge.client.jni.NabtoClientNative;
+
 /**
  * This abstract class allows implementations to receive notification from the SDK on connection events.
  *
@@ -14,10 +16,10 @@ package com.nabto.edge.client;
  *   for the device to attach and then complete the connection.
  */
 public abstract class ConnectionEventsCallback {
-    public static int CONNECTED = com.nabto.edge.client.swig.ConnectionEventsCallback.CONNECTED();
-    public static int CLOSED = com.nabto.edge.client.swig.ConnectionEventsCallback.CLOSED();
-    public static int CHANNEL_CHANGED = com.nabto.edge.client.swig.ConnectionEventsCallback.CHANNEL_CHANGED();
-    public static int WAITING_FOR_ATTACH = com.nabto.edge.client.swig.ConnectionEventsCallback.WAITING_FOR_ATTACH();
+    public static int CONNECTED = NabtoClientNative.CONNECTION_EVENT_CONNECTED;
+    public static int CLOSED = NabtoClientNative.CONNECTION_EVENT_CLOSED;
+    public static int CHANNEL_CHANGED = NabtoClientNative.CONNECTION_EVENT_CHANNEL_CHANGED;
+    public static int WAITING_FOR_ATTACH = NabtoClientNative.CONNECTION_EVENT_WAITING_FOR_ATTACH;
 
     /**
      * Invoked when an event occurs.
