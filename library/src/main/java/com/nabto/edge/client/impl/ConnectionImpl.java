@@ -131,7 +131,7 @@ public class ConnectionImpl implements Connection, AutoCloseable {
 
     public void connectionCloseCallback(NabtoCallback callback) {
         try {
-            connection.close().callback(Util.makeFutureCallback(callback));
+            Util.registerCallback(connection.close(), Util.makeFutureCallback(callback));
         } catch (com.nabto.edge.client.swig.NabtoException e) {
             throw new com.nabto.edge.client.NabtoRuntimeException(e);
         }
@@ -166,7 +166,7 @@ public class ConnectionImpl implements Connection, AutoCloseable {
 
     public void connectCallback(NabtoCallback callback) {
         try {
-            connection.connect().callback(Util.makeFutureCallback(callback));
+            Util.registerCallback(connection.connect(), Util.makeFutureCallback(callback));
         } catch (com.nabto.edge.client.swig.NabtoException e) {
             throw new com.nabto.edge.client.NabtoRuntimeException(e);
         }
@@ -194,7 +194,7 @@ public class ConnectionImpl implements Connection, AutoCloseable {
 
     public void passwordAuthenticateCallback(String username, String password, NabtoCallback callback) {
         try {
-            connection.passwordAuthenticate(username, password).callback(Util.makeFutureCallback(callback));
+            Util.registerCallback(connection.passwordAuthenticate(username, password), Util.makeFutureCallback(callback));
         } catch (com.nabto.edge.client.swig.NabtoException e) {
             throw new com.nabto.edge.client.NabtoRuntimeException(e);
         }

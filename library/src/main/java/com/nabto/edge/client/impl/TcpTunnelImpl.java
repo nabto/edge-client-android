@@ -24,7 +24,7 @@ public class TcpTunnelImpl implements com.nabto.edge.client.TcpTunnel {
     public void openCallback(String service, int localPort, NabtoCallback callback)
     {
         try {
-            tcpTunnel.open(service, localPort).callback(Util.makeFutureCallback(callback));
+            Util.registerCallback(tcpTunnel.open(service, localPort), Util.makeFutureCallback(callback));
         } catch (com.nabto.edge.client.swig.NabtoException e) {
             throw new com.nabto.edge.client.NabtoRuntimeException(e);
         }
@@ -45,7 +45,7 @@ public class TcpTunnelImpl implements com.nabto.edge.client.TcpTunnel {
 
     public void tunnelCloseCallback(NabtoCallback callback) {
         try {
-            tcpTunnel.close().callback(Util.makeFutureCallback(callback));
+            Util.registerCallback(tcpTunnel.close(), Util.makeFutureCallback(callback));
         } catch (com.nabto.edge.client.swig.NabtoException e) {
             throw new com.nabto.edge.client.NabtoRuntimeException(e);
         }
