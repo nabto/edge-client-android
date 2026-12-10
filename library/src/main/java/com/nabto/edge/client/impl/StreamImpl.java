@@ -28,7 +28,7 @@ public class StreamImpl implements com.nabto.edge.client.Stream {
 
     public void openCallback(int streamPort, NabtoCallback callback) {
         try {
-            stream.open(streamPort).callback(Util.makeFutureCallback(callback));
+            Util.registerCallback(stream.open(streamPort), Util.makeFutureCallback(callback));
         } catch (com.nabto.edge.client.swig.NabtoException e) {
             throw new com.nabto.edge.client.NabtoRuntimeException(e);
         }
@@ -49,7 +49,7 @@ public class StreamImpl implements com.nabto.edge.client.Stream {
     public void readSomeCallback(NabtoCallback<byte[]> callback) throws NabtoEOFException {
         try {
             FutureBuffer buffer = stream.readSome(1024);
-            buffer.callback(Util.makeFutureCallbackBuffer(callback, buffer));
+            Util.registerCallback(buffer, Util.makeFutureCallbackBuffer(callback, buffer));
         } catch (com.nabto.edge.client.swig.NabtoException e) {
             throw new com.nabto.edge.client.NabtoRuntimeException(e);
         }
@@ -70,7 +70,7 @@ public class StreamImpl implements com.nabto.edge.client.Stream {
     public void readAllCallback(int length, NabtoCallback<byte[]> callback) {
         try {
             FutureBuffer buffer = stream.readAll(length);
-            buffer.callback(Util.makeFutureCallbackBuffer(callback, buffer));
+            Util.registerCallback(buffer, Util.makeFutureCallbackBuffer(callback, buffer));
         } catch (com.nabto.edge.client.swig.NabtoException e) {
             throw new com.nabto.edge.client.NabtoRuntimeException(e);
         }
@@ -85,7 +85,11 @@ public class StreamImpl implements com.nabto.edge.client.Stream {
     }
 
     public void writeCallback(byte[] bytes, NabtoCallback callback) {
-        stream.write(bytes).callback(Util.makeFutureCallback(callback));
+        try {
+            Util.registerCallback(stream.write(bytes), Util.makeFutureCallback(callback));
+        } catch (com.nabto.edge.client.swig.NabtoException e) {
+            throw new com.nabto.edge.client.NabtoRuntimeException(e);
+        }
     }
 
     @Override
@@ -100,7 +104,7 @@ public class StreamImpl implements com.nabto.edge.client.Stream {
     // @TODO: Perhaps we dont need a callback for this function? Like abort below, it could just be run without blocking or setting a callback
     public void streamCloseCallback(NabtoCallback callback) {
         try {
-            stream.close().callback(Util.makeFutureCallback(callback));
+            Util.registerCallback(stream.close(), Util.makeFutureCallback(callback));
         } catch (com.nabto.edge.client.swig.NabtoException e) {
             throw new com.nabto.edge.client.NabtoRuntimeException(e);
         }

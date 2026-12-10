@@ -59,5 +59,19 @@ public class Util {
         callbackReferences.add(cb);
         return cb;
     }
+
+    /**
+     * Register cb on the future. If the registration fails, e.g. since the client is stopped, the callback will
+     * never be called, so the reference to it is released.
+     */
+    public static void registerCallback(com.nabto.edge.client.swig.Future future, FutureCallback cb) throws com.nabto.edge.client.swig.NabtoException {
+        try {
+            future.callback(cb);
+        } catch (com.nabto.edge.client.swig.NabtoException e) {
+            callbackReferences.remove(cb);
+            throw e;
+        }
+    }
+
     private static final Set<FutureCallback> callbackReferences = ConcurrentHashMap.newKeySet();
 }

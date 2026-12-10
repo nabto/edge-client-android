@@ -130,7 +130,11 @@ public class ConnectionImpl implements Connection, AutoCloseable {
     }
 
     public void connectionCloseCallback(NabtoCallback callback) {
-        connection.close().callback(Util.makeFutureCallback(callback));
+        try {
+            Util.registerCallback(connection.close(), Util.makeFutureCallback(callback));
+        } catch (com.nabto.edge.client.swig.NabtoException e) {
+            throw new com.nabto.edge.client.NabtoRuntimeException(e);
+        }
     }
 
     @Override
@@ -161,7 +165,11 @@ public class ConnectionImpl implements Connection, AutoCloseable {
     }
 
     public void connectCallback(NabtoCallback callback) {
-        connection.connect().callback(Util.makeFutureCallback(callback));
+        try {
+            Util.registerCallback(connection.connect(), Util.makeFutureCallback(callback));
+        } catch (com.nabto.edge.client.swig.NabtoException e) {
+            throw new com.nabto.edge.client.NabtoRuntimeException(e);
+        }
     }
 
     public ErrorCode getLocalChannelErrorCode() {
@@ -185,7 +193,11 @@ public class ConnectionImpl implements Connection, AutoCloseable {
     }
 
     public void passwordAuthenticateCallback(String username, String password, NabtoCallback callback) {
-        connection.passwordAuthenticate(username, password).callback(Util.makeFutureCallback(callback));
+        try {
+            Util.registerCallback(connection.passwordAuthenticate(username, password), Util.makeFutureCallback(callback));
+        } catch (com.nabto.edge.client.swig.NabtoException e) {
+            throw new com.nabto.edge.client.NabtoRuntimeException(e);
+        }
     }
 
     public Coap createCoap(String method, String path) {

@@ -22,7 +22,11 @@ public class MdnsResultScanner extends com.nabto.edge.client.swig.FutureCallback
 
     public void startWait() {
         resultFuture = resolver.getResult();
-        resultFuture.callback(this);
+        try {
+            resultFuture.callback(this);
+        } catch (com.nabto.edge.client.swig.NabtoException e) {
+            // The client is stopped, no more results will be delivered.
+        }
     }
 
     public void run(com.nabto.edge.client.swig.Status status) {

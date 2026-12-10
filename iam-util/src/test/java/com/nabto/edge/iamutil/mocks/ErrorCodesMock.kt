@@ -31,6 +31,7 @@ fun mockErrorCodes2() {
     every { ErrorCodes.PARSE } returns 18;
     every { ErrorCodes.PORT_IN_USE } returns 19;
     every { ErrorCodes.STOPPED } returns 20;
+    every { ErrorCodes.RESPONSE_TOO_LARGE } returns 90;
     every { ErrorCodes.TIMEOUT } returns 21;
     every { ErrorCodes.UNKNOWN } returns 22;
     every { ErrorCodes.NONE } returns 23;
@@ -68,6 +69,7 @@ fun mockErrorCodes() {
     every { Status.getPARSE() } returns 18;
     every { Status.getPORT_IN_USE() } returns 19;
     every { Status.getSTOPPED() } returns 20;
+    every { Status.getRESPONSE_TOO_LARGE() } returns 90;
     every { Status.getTIMEOUT() } returns 21;
     every { Status.getUNKNOWN() } returns 22;
     every { Status.getNONE() } returns 23;

@@ -106,6 +106,11 @@ public class ErrorCodes {
     public static int STOPPED =  com.nabto.edge.client.swig.Status.getSTOPPED();
 
     /**
+     * A CoAP response payload is larger than 1 MiB.
+     */
+    public static int RESPONSE_TOO_LARGE =  com.nabto.edge.client.swig.Status.getRESPONSE_TOO_LARGE();
+
+    /**
      * A timeout occurred before the operation completed.
      */
     public static int TIMEOUT =  com.nabto.edge.client.swig.Status.getTIMEOUT();
