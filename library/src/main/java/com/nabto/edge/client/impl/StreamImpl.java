@@ -85,7 +85,11 @@ public class StreamImpl implements com.nabto.edge.client.Stream {
     }
 
     public void writeCallback(byte[] bytes, NabtoCallback callback) {
-        stream.write(bytes).callback(Util.makeFutureCallback(callback));
+        try {
+            stream.write(bytes).callback(Util.makeFutureCallback(callback));
+        } catch (com.nabto.edge.client.swig.NabtoException e) {
+            throw new com.nabto.edge.client.NabtoRuntimeException(e);
+        }
     }
 
     @Override

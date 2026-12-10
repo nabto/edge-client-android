@@ -39,7 +39,11 @@ public class MdnsScannerImpl extends com.nabto.edge.client.swig.FutureCallback i
 
     private void startWait() {
         resultFuture = resolver.getResult();
-        resultFuture.callback(this);
+        try {
+            resultFuture.callback(this);
+        } catch (com.nabto.edge.client.swig.NabtoException e) {
+            // The client is stopped, no more results will be delivered.
+        }
     }
 
     @Override

@@ -32,7 +32,11 @@ public class CoapImpl implements Coap, AutoCloseable {
 
     public void executeCallback(NabtoCallback callback)
     {
-        coap.execute().callback(Util.makeFutureCallback(callback));
+        try {
+            coap.execute().callback(Util.makeFutureCallback(callback));
+        } catch (com.nabto.edge.client.swig.NabtoException e) {
+            throw new com.nabto.edge.client.NabtoRuntimeException(e);
+        }
     }
 
     public int getResponseStatusCode()
