@@ -1,0 +1,111 @@
+name: JNA spike
+
+# Phase 0 of the JNA design: host tests against the release's Linux library, and
+# the spike app on an x86_64 emulator, debug (instrumented) and release (R8).
+# Runs on the jna-spike branch only.
+
+on:
+  push:
+    branches: ['jna-spike']
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  host-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Restore branch name on detached HEAD
+        run: git checkout -B "${GITHUB_REF_NAME}" "${GITHUB_SHA}"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # The client SDK release is downloaded by Gradle; while nabto-client-sdk is
+      # private that needs a token.
+      - uses: actions/create-github-app-token@v1
+        id: app-token
+        with:
+          app-id: ${{ vars.GH_APP_ID }}
+          private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
+          owner: nabto
+          repositories: nabto-client-sdk
+
+      - name: Host tests
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: ./gradlew --console=plain -PjnaSpike=true :jna-spike:core:test
+
+      - name: Test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: host-test-reports
+          path: jna-spike/core/build/reports/tests/
+          if-no-files-found: warn
+
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Restore branch name on detached HEAD
+        run: git checkout -B "${GITHUB_REF_NAME}" "${GITHUB_SHA}"
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: actions/create-github-app-token@v1
+        id: app-token
+        with:
+          app-id: ${{ vars.GH_APP_ID }}
+          private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
+          owner: nabto
+          repositories: nabto-client-sdk
+
+      - name: Build spike app
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: ./gradlew --console=plain -PjnaSpike=true :jna-spike:app:assembleDebug :jna-spike:app:assembleDebugAndroidTest :jna-spike:app:assembleRelease
+
+      - name: Run on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: ./jna-spike/run-on-device.sh --ci
+
+      - name: Logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: emulator-logs
+          path: jna-spike/app/build/spike-*.txt
+          if-no-files-found: warn

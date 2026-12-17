@@ -14,6 +14,7 @@ material = "1.10.0"
 mockk = "1.13.11"
 kotlin-serialization = "2.0.0"
 kotlinx-serialization = "1.6.3"
+jna = "5.19.1"
 
 [libraries]
 androidx-appcompat = { module = "androidx.appcompat:appcompat", version = "1.6.1" }
@@ -36,6 +37,8 @@ mockk = { group = "io.mockk", name = "mockk", version.ref = "mockk" }
 kotlinx-serialization-cbor = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-cbor", version.ref = "kotlinx-serialization" }
 kotlinx-serialization-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-core", version.ref = "kotlinx-serialization" }
 kotlin-test = {group = "org.jetbrains.kotlin", name = "kotlin-test", version.ref = "kotlin" }
+
+jna = { module = "net.java.dev.jna:jna", version.ref = "jna" }
 
 [bundles]
 jackson = ["jackson-core", "jackson-annotations", "jackson-databind", "jackson-dataformat-cbor"]

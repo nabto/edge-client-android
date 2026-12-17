@@ -27,6 +27,15 @@ buildscript {
     }
 }
 
+// The client SDK release, for the JNA spike. See buildSrc/.../ClientSdkRelease.kt.
+tasks.register<com.nabto.edge.ClientSdkRelease>("clientSdkRelease") {
+    version.set(NabtoConfig.clientSdkVersion)
+    sha256.set(NabtoConfig.clientSdkSha256)
+    localZip.set(providers.gradleProperty("nabtoClientSdkZip"))
+    cacheDir.set(File(gradle.gradleUserHomeDir, "caches/nabto-client-sdk"))
+    outputDir.set(layout.buildDirectory.dir("nabto-client-sdk"))
+}
+
 task("showVersion") {
     println("VersionName: "  + buildVersionName())
 }
