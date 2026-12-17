@@ -84,7 +84,7 @@ main build and CI are unchanged.
 | Where | Checks | Notes |
 |---|---|---|
 | Linux host, JDK 21, 2026-12-17 | 17/17 host tests pass, 3 runs | Includes CoAP and a 100 kB stream echo against the shared remote devices |
-| Emulator (CI) | not run yet | |
+| Emulator, API 34 x86_64 (CI), 2026-12-17 | 11/11 checks pass in the debug build (instrumented) and the release build (R8) | Wi-Fi binding ran on the emulator's Wi-Fi network. [Run](https://github.com/nabto/edge-client-android/actions/runs/50008358685) |
 | Real arm64 phone | not run yet | |
 
 Benchmark on a real phone: not run yet.
