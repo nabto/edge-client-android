@@ -110,9 +110,20 @@ Reading:
   the network: every 16 kB chunk waits for an echo from the remote device
   (about 40 ms), so it says little about the JNA hot path. A pipelined or
   local stream benchmark would; `local_test_device` has no stream echo.
-- Open: the int-only call costs 5.7 µs, 8x the string-returning call. JNA's
-  per-call overhead does not explain that, so the SDK function probably does
-  real work (a lock, for example). To look at in phase 1.
+- The int-only call costs 5.7 µs, 8x the string-returning call, because of
+  the SDK, not JNA. Explained in phase 1: from C on a Linux host,
+  `nabto_client_future_error_code` costs 2.0–2.6 µs and `nabto_client_version`
+  2 ns. Every SDK function that takes a client object creates an
+  `ApiCallLogger` with a `std::vector` of arguments (`src/api/api_future.cpp`),
+  whatever the log level; `version()` takes no client and skips it. 3.3.0 pays
+  the same cost through JNI.
+
+Phase 1 changed the stream benchmark, so the next phone run measures the
+stream hot path despite the network: besides lockstep echo it runs a pipelined
+echo (a writer thread writes everything while the reader reads the echo, so the
+round trip no longer sets the pace), and for both it reports the process CPU
+time per MB. The network sets the throughput; the CPU each wrapper spends per
+MB is its own cost.
 
 ### Verdict
 

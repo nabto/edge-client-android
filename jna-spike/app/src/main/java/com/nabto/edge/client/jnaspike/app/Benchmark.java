@@ -114,13 +114,23 @@ public final class Benchmark {
                 jniMs.length, median(jniMs), pct(jniMs, 0.9), median(jnaMs), pct(jnaMs, 0.9)));
     }
 
-    /** Echo through the stream test device: write a chunk, read it back, repeat. */
+    /** One way to move data through a stream: returns when total bytes have been echoed back. */
+    private interface Echo {
+        void run(int total, int chunk) throws Exception;
+    }
+
+    /**
+     * Echo through the stream test device, two ways:
+     *  - lockstep: write a chunk, read it back, repeat. Bound by the round trip.
+     *  - pipelined: a writer thread writes everything while this thread reads the
+     *    echo. Bound by the stream's bandwidth instead.
+     * Each round also reports the process CPU time per MB. The network sets the
+     * throughput, but the CPU each wrapper spends per MB is its own cost.
+     */
     private void streamThroughput() throws Exception {
         int chunk = 16 * 1024;
         int total = 4 * 1024 * 1024;
         byte[] data = new byte[chunk];
-        double[] jniMBs = new double[3];
-        double[] jnaMBs = new double[3];
         try (NabtoClient jniClient = NabtoClient.create(context);
              Connection jniConn = jniClient.createConnection();
              JnaClient jnaClient = new JnaClient();
@@ -129,33 +139,73 @@ public final class Benchmark {
             jniConn.connect();
             jnaConn.setOptions(Devices.stream(jnaClient.createPrivateKey()));
             jnaConn.connect();
-            for (int round = 0; round < 3; round++) {
-                try (Stream s = jniConn.createStream()) {
-                    s.open(42);
-                    long t0 = System.nanoTime();
-                    for (int sent = 0; sent < total; sent += chunk) {
-                        s.write(data);
-                        s.readAll(chunk);
+            for (boolean pipelined : new boolean[]{false, true}) {
+                double[] jniMBs = new double[3];
+                double[] jnaMBs = new double[3];
+                double[] jniCpu = new double[3];
+                double[] jnaCpu = new double[3];
+                for (int round = 0; round < 3; round++) {
+                    try (Stream s = jniConn.createStream()) {
+                        s.open(42);
+                        Echo echo = pipelined
+                                ? (t, c) -> pipelined(t, c, () -> s.write(data), () -> s.readAll(c))
+                                : (t, c) -> { for (int n = 0; n < t; n += c) { s.write(data); s.readAll(c); } };
+                        measure(echo, total, chunk, jniMBs, jniCpu, round);
+                        s.streamClose();
                     }
-                    jniMBs[round] = total / 1e6 / ((System.nanoTime() - t0) / 1e9);
-                    s.streamClose();
-                }
-                try (JnaStream s = jnaConn.createStream()) {
-                    s.open(42);
-                    long t0 = System.nanoTime();
-                    for (int sent = 0; sent < total; sent += chunk) {
-                        s.write(data);
-                        s.readAll(chunk);
+                    try (JnaStream s = jnaConn.createStream()) {
+                        s.open(42);
+                        Echo echo = pipelined
+                                ? (t, c) -> pipelined(t, c, () -> s.write(data), () -> s.readAll(c))
+                                : (t, c) -> { for (int n = 0; n < t; n += c) { s.write(data); s.readAll(c); } };
+                        measure(echo, total, chunk, jnaMBs, jnaCpu, round);
+                        s.streamClose();
                     }
-                    jnaMBs[round] = total / 1e6 / ((System.nanoTime() - t0) / 1e9);
-                    s.streamClose();
                 }
+                String mode = pipelined ? "pipelined" : "lockstep";
+                out.line(String.format(Locale.ROOT, "BENCH stream echo %s %d MB in %d kB chunks, per round MB/s: jni %s, jna %s",
+                        mode, total >> 20, chunk >> 10, fmt(jniMBs), fmt(jnaMBs)));
+                out.line(String.format(Locale.ROOT, "BENCH stream echo %s, process CPU ms per MB: jni %s, jna %s",
+                        mode, fmt(jniCpu), fmt(jnaCpu)));
             }
             jniConn.connectionClose();
             jnaConn.connectionClose();
         }
-        out.line(String.format(Locale.ROOT, "BENCH stream echo %d MB in %d kB chunks, per round MB/s: jni %s, jna %s",
-                total >> 20, chunk >> 10, fmt(jniMBs), fmt(jnaMBs)));
+    }
+
+    private interface Step {
+        void run() throws Exception;
+    }
+
+    /** Writes total bytes on a separate thread while reading the echo on this one. */
+    private static void pipelined(int total, int chunk, Step write, Step read) throws Exception {
+        Exception[] failed = new Exception[1];
+        Thread writer = new Thread(() -> {
+            try {
+                for (int n = 0; n < total; n += chunk) write.run();
+            } catch (Exception e) {
+                failed[0] = e;
+            }
+        }, "bench-writer");
+        writer.start();
+        try {
+            for (int n = 0; n < total; n += chunk) read.run();
+        } finally {
+            writer.join();
+        }
+        if (failed[0] != null) throw failed[0];
+    }
+
+    private static void measure(Echo echo, int total, int chunk, double[] mbs, double[] cpuMsPerMb, int round)
+            throws Exception {
+        long cpu0 = android.os.Process.getElapsedCpuTime();
+        long t0 = System.nanoTime();
+        echo.run(total, chunk);
+        long t1 = System.nanoTime();
+        long cpu1 = android.os.Process.getElapsedCpuTime();
+        double mb = total / 1e6;
+        mbs[round] = mb / ((t1 - t0) / 1e9);
+        cpuMsPerMb[round] = (cpu1 - cpu0) / mb;
     }
 
     private static double median(double[] v) {

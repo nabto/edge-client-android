@@ -118,8 +118,35 @@ dependencies {
     //implementation(libs.androidx.appcompat)
     implementation(libs.jetbrains.annotations)
     implementation(libs.bundles.jackson)
+    // Phase 1 of the JNA migration: the bindings and runtime are compiled and host
+    // tested, but nothing uses them yet, so the AAR does not depend on JNA. Phase 2
+    // makes this implementation("net.java.dev.jna:jna:<version>@aar").
+    compileOnly(libs.jna)
+    testImplementation(libs.jna)
     testImplementation(libs.junit)
     androidTestImplementation(project(":testdata"))
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
+}
+
+// Host tests of impl/jna and impl/runtime run against the Linux library from the
+// pinned client SDK release. While nabto-client-sdk is private, downloading it
+// needs GH_TOKEN.
+val clientSdkRelease = rootProject.tasks.named<com.nabto.edge.ClientSdkRelease>("clientSdkRelease")
+
+tasks.withType<Test>().configureEach {
+    dependsOn(clientSdkRelease)
+    val sdk = clientSdkRelease.flatMap { it.outputDir }
+    inputs.dir(sdk)
+    doFirst {
+        systemProperty("jna.library.path", sdk.get().dir("lib/linux-x86_64").asFile.absolutePath)
+        systemProperty("nabto.sdkInclude", sdk.get().dir("include/nabto").asFile.absolutePath)
+    }
+    systemProperty("nabto.localTestDevice", rootProject.file("local_test_device").absolutePath)
+    // Tests against the shared remote test devices need the internet.
+    systemProperty("nabto.remoteTests", providers.gradleProperty("nabtoRemoteTests").getOrElse("true"))
+    testLogging {
+        events("passed", "skipped", "failed")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    }
 }

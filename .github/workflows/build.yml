@@ -162,6 +162,10 @@ jobs:
           path: nabto-client-sdk/artifacts/
 
       - name: Build Android
+        env:
+          # The library's host tests download the pinned client SDK release, which
+          # needs a token while nabto-client-sdk is private.
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
         run: ./build-scripts/android_ci.sh build_android_no_native
 
       - name: Upload APKs
