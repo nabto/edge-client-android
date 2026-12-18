@@ -85,6 +85,52 @@ main build and CI are unchanged.
 |---|---|---|
 | Linux host, JDK 21, 2026-12-17 | 17/17 host tests pass, 3 runs | Includes CoAP and a 100 kB stream echo against the shared remote devices |
 | Emulator, API 34 x86_64 (CI), 2026-12-17 | 11/11 checks pass in the debug build (instrumented) and the release build (R8) | Wi-Fi binding ran on the emulator's Wi-Fi network. [Run](https://github.com/nabto/edge-client-android/actions/runs/50008358685) |
-| Real arm64 phone | not run yet | |
+| Real arm64 phone: moto g75 5G, Android 16, 2026-12-18 | 11/11 checks pass in the release build (R8), 3 runs | Wi-Fi binding ran on the phone's Wi-Fi network, with mobile data also up |
 
-Benchmark on a real phone: not run yet.
+### Benchmark on a real phone
+
+moto g75 5G (arm64-v8a), Android 16, release build (R8), phone on Wi-Fi.
+The CoAP and stream devices are the shared remote devices, so both go through
+the internet.
+
+| | Run 1 | Run 2 | Run 3 |
+|---|---|---|---|
+| `version()` call, median | jni 0.10 µs, jna 0.71 µs | jni 0.11 µs, jna 0.69 µs | jni 0.10 µs, jna 0.69 µs |
+| JNA int-only call (`future_error_code` on an unresolved future) | 5.80 µs | 5.66 µs | 5.68 µs |
+| CoAP round trip, median/p90 (100 each) | jni 35.6/38.0 ms, jna 37.1/39.6 ms | jni 37.2/40.2 ms, jna 35.3/38.4 ms | jni 36.1/39.3 ms, jna 34.6/38.1 ms |
+| Stream echo 4 MB in 16 kB chunks, MB/s per round | jni 0.41/0.40/0.40, jna 0.39/0.38/0.40 | jni 0.36/0.40/0.38, jna 0.40/0.41/0.40 | jni 0.29/0.27/0.41, jna 0.31/0.33/0.34 |
+
+Reading:
+
+- JNA adds about 0.6 µs to a call that returns a string, about 7x JNI, which
+  is far below anything a CoAP request or a stream operation costs.
+- CoAP round trips are within noise of 3.3.0: JNA is slower in one run and
+  faster in two.
+- Stream throughput is within noise of 3.3.0, but the benchmark is bound by
+  the network: every 16 kB chunk waits for an echo from the remote device
+  (about 40 ms), so it says little about the JNA hot path. A pipelined or
+  local stream benchmark would; `local_test_device` has no stream echo.
+- Open: the int-only call costs 5.7 µs, 8x the string-returning call. JNA's
+  per-call overhead does not explain that, so the SDK function probably does
+  real work (a lock, for example). To look at in phase 1.
+
+### Verdict
+
+Go, by the criteria above: every check passes in the R8 build with no native
+crash, CoAP round trips are within noise of 3.3.0, and stream throughput is
+not below 90% of 3.3.0. The stream criterion is met on a network-bound
+benchmark only; phase 1 should measure the stream hot path without the network.
+
+### Found on the phone
+
+- The published 3.3.0 fails under R8 when the app has no keep rules: creating
+  a client throws `NoSuchMethodError` for `SwigDirector_Logger_log`, which its
+  SWIG native code calls by name. Its AAR ships no consumer rules, so every app
+  that minifies 3.3.0 must already keep `com.nabto.edge.client.swig.**`. The
+  spike app does that for the baseline only.
+- The first benchmark run crashed with SIGSEGV in `nabto_client_future_error_code`:
+  the benchmark passed NULL. That was a bug in the benchmark, not in JNA; it now
+  uses a valid future.
+- `run-on-device.sh` now streams logcat to a file from the start (the phone's
+  log buffer wrapped during the benchmark and lost the first lines of a dump),
+  and stops with the crash buffer in `app/build/crash.txt` if the app dies.

@@ -12,6 +12,7 @@ import com.nabto.edge.client.jnaspike.JnaClient;
 import com.nabto.edge.client.jnaspike.JnaCoap;
 import com.nabto.edge.client.jnaspike.JnaConnection;
 import com.nabto.edge.client.jnaspike.JnaStream;
+import com.sun.jna.Pointer;
 
 import java.util.Arrays;
 import java.util.Locale;
@@ -42,6 +43,10 @@ public final class Benchmark {
     /** A call with no work in the SDK: nabto_client_version() returning a string. */
     private void callOverhead() {
         int n = 50_000;
+        // The int-only call needs a valid future: the SDK dereferences it, so NULL
+        // crashes. An unresolved future just returns FUTURE_NOT_RESOLVED.
+        Pointer rawClient = NabtoNative.nabto_client_new();
+        Pointer future = NabtoNative.nabto_client_future_new(rawClient);
         try (NabtoClient jni = NabtoClient.create(context)) {
             double[] jniNs = new double[5];
             double[] jnaNs = new double[5];
@@ -52,7 +57,7 @@ public final class Benchmark {
                 long t1 = System.nanoTime();
                 for (int i = 0; i < n; i++) NabtoNative.nabto_client_version();
                 long t2 = System.nanoTime();
-                for (int i = 0; i < n; i++) NabtoNative.nabto_client_future_error_code(null);
+                for (int i = 0; i < n; i++) NabtoNative.nabto_client_future_error_code(future);
                 long t3 = System.nanoTime();
                 jniNs[round] = (t1 - t0) / (double) n;
                 jnaNs[round] = (t2 - t1) / (double) n;
@@ -60,6 +65,10 @@ public final class Benchmark {
             }
             out.line(String.format(Locale.ROOT, "BENCH call version() median: jni %.2f us, jna %.2f us (jna int-only call %.2f us)",
                     median(jniNs) / 1000, median(jnaNs) / 1000, median(jnaIntNs) / 1000));
+        } finally {
+            NabtoNative.nabto_client_future_free(future);
+            NabtoNative.nabto_client_stop2(rawClient);
+            NabtoNative.nabto_client_free2(rawClient);
         }
     }
 

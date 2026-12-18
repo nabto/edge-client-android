@@ -25,21 +25,34 @@ run_release() {
     adb install -r "$OUT/outputs/apk/release/app-release.apk"
     adb shell am force-stop "$PKG"
     adb logcat -c
+    # Stream the log to a file from the start: on a busy phone the log buffer
+    # wraps during the benchmark, and a dump at the end loses the first lines.
+    local raw="$log.raw"
+    adb logcat -s JnaSpike:I > "$raw" &
+    local logcat_pid=$!
     adb shell am start -n "$PKG/.MainActivity" --ez benchmark "$benchmark"
     local done_line="JNA-SPIKE RESULT"
     if [ "$benchmark" = "true" ]; then
         done_line="BENCH (done|failed)"
     fi
     local waited=0
-    until adb logcat -d -s JnaSpike:I | grep -Eq "$done_line"; do
+    until grep -Eq "$done_line" "$raw"; do
         sleep 5
         waited=$((waited + 5))
+        if ! adb shell pidof "$PKG" > /dev/null; then
+            echo "The app process died; native crash, if any, in $OUT/crash.txt"
+            adb logcat -d -b crash > "$OUT/crash.txt"
+            break
+        fi
         if [ "$waited" -ge "$timeout" ]; then
             echo "Timed out after ${timeout}s"
             break
         fi
     done
-    adb logcat -d -s JnaSpike:I | sed 's/^.*JnaSpike *: //' | tee "$log"
+    sleep 1
+    kill "$logcat_pid" 2> /dev/null || true
+    wait "$logcat_pid" 2> /dev/null || true
+    grep JnaSpike "$raw" | sed 's/^.*JnaSpike *: //' | tee "$log"
     grep -q "JNA-SPIKE RESULT: PASS" "$log"
 }
 
