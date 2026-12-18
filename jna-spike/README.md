@@ -145,3 +145,46 @@ benchmark only; phase 1 should measure the stream hot path without the network.
 - `run-on-device.sh` now streams logcat to a file from the start (the phone's
   log buffer wrapped during the benchmark and lost the first lines of a dump),
   and stops with the crash buffer in `app/build/crash.txt` if the app dies.
+
+### Phase 1 stream benchmark on the phone
+
+moto g75 5G (arm64-v8a), Android 16, release build (R8), phone on Wi-Fi,
+2026-12-18, two runs of the phase 1 benchmark (commit b22f6b0). All 11 checks
+pass in both runs, with no native crash. Values are per round, three rounds
+each:
+
+| | Run 1 | Run 2 |
+|---|---|---|
+| `version()` call, median | jni 0.10 µs, jna 0.70 µs | jni 0.10 µs, jna 0.70 µs |
+| JNA int-only call | 5.76 µs | 5.90 µs |
+| CoAP round trip, median/p90 | jni 37.6/40.8 ms, jna 36.0/39.3 ms | jni 34.8/37.2 ms, jna 36.6/39.5 ms |
+| Lockstep echo, MB/s | jni 0.39/0.37/0.41, jna 0.36/0.34/0.39 | jni 0.39/0.38/0.40, jna 0.39/0.38/0.38 |
+| Lockstep echo, process CPU ms per MB | jni 244/235/350, jna 426/431/402 | jni 273/284/309, jna 348/421/386 |
+| Pipelined echo, MB/s | jni 4.40/4.66/4.95, jna 4.07/3.86/3.97 | jni 4.54/4.41/4.44, jna 2.60/4.19/3.71 |
+| Pipelined echo, process CPU ms per MB | jni 122/123/139, jna 138/151/203 | jni 143/160/151, jna 173/173/209 |
+
+Reading:
+
+- Per-call overhead and CoAP are unchanged from phase 0, within noise.
+- With the round trip out of the way, JNA streams are slower than 3.3.0: the
+  pipelined median is about 85% of 3.3.0 in both runs (3.97 against 4.66 MB/s,
+  and 3.71 against 4.44 MB/s), with a wider spread, and JNA spends about 15–25%
+  more process CPU per MB. Lockstep throughput is the same, since the network
+  sets it, but JNA spends 35–75% more CPU per MB there.
+- The extra CPU is far more than JNA's per-call overhead (about 0.6 µs)
+  accounts for: in lockstep it is roughly 0.5–1.4 ms per stream operation.
+  Likely causes, not verified: per operation, the JNA path allocates three
+  native `Memory` buffers and copies the data, dispatches the callback through
+  JNA's reflective callback proxy, and hands off through a latch.
+- The CPU figure is for the whole process: both connections are open
+  throughout, and 3.3.0 always runs before JNA in a round. Slow modes
+  (lockstep) therefore carry more idle cost per MB and more noise.
+
+Decision (2026-12-18): acceptable enough to go on with the full
+implementation. Stream throughput is below the 90% in the criteria above, which
+puts this in "Go, with work": everything works, and the stream hot path is
+slower. That work is not a gate for phases 1–4. Profiling the pipelined stream
+(for example `simpleperf` on the phone, which needs
+`<profileable android:shell="true"/>` in the app's manifest) and optimising
+the hot path (direct buffers, reusing buffers, fewer copies) are left as
+future improvements.
